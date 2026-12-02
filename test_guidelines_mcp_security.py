@@ -85,6 +85,54 @@ class FilesystemContainmentTests(unittest.TestCase):
         self.assertEqual(base, real.resolve())
         self.assertIn(target.resolve(), gm._iter_guideline_files(base))
 
+    def test_in_root_unlisted_file_alias_is_rejected_by_all_read_routes(self):
+        unlisted = self.root / "unlisted"
+        unlisted.mkdir()
+        target = unlisted / "fixture.md"
+        target.write_text("SYNTHETIC_NON_POLICY", encoding="utf-8")
+        link = self.guidelines / "alias.md"
+        self.make_symlink(link, target)
+        for path in ("unlisted/fixture.md", "guidelines/alias.md"):
+            with self.assertRaises(ValueError):
+                gm.read_guideline(path)
+        with self.assertRaises(ValueError):
+            gm._file_metadata(link)
+        self.assertNotIn(target.resolve(), gm._iter_guideline_files())
+        self.assertEqual(gm.search_guidelines("SYNTHETIC_NON_POLICY", context_lines=0)["total_matches"], 0)
+
+    def test_in_root_unlisted_directory_alias_is_not_traversed(self):
+        unlisted = self.root / "unlisted"
+        unlisted.mkdir()
+        target = unlisted / "fixture.md"
+        target.write_text("SYNTHETIC_NON_POLICY", encoding="utf-8")
+        self.make_symlink(self.guidelines / "alias-dir", unlisted, directory=True)
+        with self.assertRaises(ValueError):
+            gm.list_guidelines("guidelines/alias-dir")
+        self.assertNotIn(target.resolve(), gm._iter_guideline_files())
+        self.assertEqual(gm.search_guidelines("SYNTHETIC_NON_POLICY", context_lines=0)["total_matches"], 0)
+
+    def test_top_level_alias_cannot_replace_allowed_scope(self):
+        self.guidelines.rmdir()
+        unlisted = self.root / "unlisted"
+        unlisted.mkdir()
+        target = unlisted / "fixture.md"
+        target.write_text("SYNTHETIC_NON_POLICY", encoding="utf-8")
+        self.make_symlink(self.guidelines, unlisted, directory=True)
+        with self.assertRaises(ValueError):
+            gm.read_guideline("guidelines/fixture.md")
+        with self.assertRaises(ValueError):
+            gm.list_guidelines("guidelines")
+        self.assertNotIn(target.resolve(), gm._iter_guideline_files())
+        self.assertEqual(gm.search_guidelines("SYNTHETIC_NON_POLICY", context_lines=0)["total_matches"], 0)
+
+    def test_alias_to_other_allowed_directory_is_preserved(self):
+        target = self.root / "uiux_vibecoding_protocol_pack_v1" / "fixture.md"
+        target.write_text("allowed policy", encoding="utf-8")
+        self.make_symlink(self.guidelines / "alias.md", target)
+        self.assertEqual(gm._resolve_file("guidelines/alias.md"), target.resolve())
+        self.assertEqual(gm.read_guideline("guidelines/alias.md")["content"], "allowed policy")
+        self.assertEqual(sum(p == target.resolve() for p in gm._iter_guideline_files()), 1)
+
 
 class ImprovementGuidelineRoutingTests(unittest.TestCase):
     def test_specialist_standard_routed_only_for_improvement_tasks(self):

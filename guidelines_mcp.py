@@ -253,7 +253,7 @@ def _normalise_relative_path(relative_path: str) -> PurePosixPath:
 
 
 def _canonical_under_root(path: Path) -> Path:
-    """Resolve links/junctions and prove the resulting path stays under ROOT."""
+    """Resolve links/junctions and enforce the configured policy-directory boundary."""
     try:
         candidate = path.resolve()
     except (OSError, RuntimeError) as exc:
@@ -261,6 +261,9 @@ def _canonical_under_root(path: Path) -> Path:
 
     if not candidate.is_relative_to(ROOT):
         raise ValueError("Path resolves outside the guidelines root.")
+    relative = candidate.relative_to(ROOT)
+    if not relative.parts or relative.parts[0] not in ALLOWED_TOP_LEVEL:
+        raise ValueError("Path resolves outside the allowed guideline directories.")
     return candidate
 
 
